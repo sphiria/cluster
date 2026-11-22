@@ -25,7 +25,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: ilsa
-        image: ghcr.io/sphiria/yuisis:v1.1.26
+        image: ghcr.io/sphiria/yuisis:v1.1.32-hardened-malloc
         imagePullPolicy: Always
         securityContext:
           runAsNonRoot: true
@@ -160,7 +160,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: jobrunner
-        image: ghcr.io/sphiria/yuisis:v1.1.26
+        image: ghcr.io/sphiria/yuisis:v1.1.32-hardened-malloc
         imagePullPolicy: Always
         securityContext:
           runAsNonRoot: true

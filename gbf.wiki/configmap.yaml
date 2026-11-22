@@ -783,7 +783,6 @@ data:
             server_name gbf.wiki;
             sendfile off;
             absolute_redirect off;
-            http2 off;
 
             root /var/www/html;
             index index.php;
