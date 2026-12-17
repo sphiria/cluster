@@ -153,6 +153,8 @@ data:
     );
     $wgMainStash = 'valkey';
     $wgMainCacheType = 'valkey';
+    # FIX: Parsoid in 1.47 loses Character/Stats arguments inside <tabber>.
+    $wgUseParsoidParser = false;
     $wgParserCacheType  = 'valkey';
     $wgSessionCacheType = 'valkey';
     $wgLanguageConverterCacheType = 'valkey';
