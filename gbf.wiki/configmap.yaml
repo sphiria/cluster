@@ -535,24 +535,26 @@ data:
     # TemplateData
     wfLoadExtension('TemplateData');
 
-    # ElasticSearch
+    # Keep maintenance commands and queued job types registered during a rebuild.
     wfLoadExtension('Elastica');
     wfLoadExtension('CirrusSearch');
     $wgCirrusSearchServers = [ getenv('ES_HOST') ];
-    $wgCirrusSearchUseCompletionSuggester = 'yes';
-    $wgCirrusSearchCompletionSettings = 'fuzzy-subphrases';
-    $wgCirrusSearchCompletionSuggesterSubphrases = [
-        'build'  => true,
-        'use' => true,
-        'type' => 'anywords',
-        'limit' => 5,
-    ];
-    $wgSearchType = 'CirrusSearch';
-    # $wgDisableSearchUpdate = true;
-
-    # AdvancedSearch
-    wfLoadExtension('AdvancedSearch');
-    $wgAdvancedSearchDeepcatEnabled = false;
+    if (getenv('CIRRUSSEARCH_DISABLED') === '1') {
+        $wgCirrusSearchDisableUpdate = true;
+        $wgCirrusSearchUseCompletionSuggester = 'no';
+    } else {
+        $wgSearchType = 'CirrusSearch';
+        $wgCirrusSearchUseCompletionSuggester = 'yes';
+        $wgCirrusSearchCompletionSettings = 'fuzzy-subphrases';
+        $wgCirrusSearchCompletionSuggesterSubphrases = [
+            'build' => true,
+            'use' => true,
+            'type' => 'anywords',
+            'limit' => 5,
+        ];
+        wfLoadExtension('AdvancedSearch');
+        $wgAdvancedSearchDeepcatEnabled = false;
+    }
 
     # EmbedVideo
     wfLoadExtension("EmbedVideo");

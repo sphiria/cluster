@@ -148,6 +148,8 @@ spec:
             secretKeyRef:
               name: valkey-secrets
               key: mediawiki_password
+        - name: CIRRUSSEARCH_DISABLED
+          value: "1"
         - name: ES_HOST
           valueFrom:
             secretKeyRef:
@@ -204,6 +206,7 @@ metadata:
     app: nier-search-suggester
 spec:
   schedule: "*/10 * * * *"
+  suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 2
@@ -442,6 +445,8 @@ spec:
             secretKeyRef:
               name: valkey-secrets
               key: mediawiki_password
+        - name: CIRRUSSEARCH_DISABLED
+          value: "1"
         - name: ES_HOST
           valueFrom:
             secretKeyRef:

@@ -1,0 +1,175 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nier-opensearch-reindex
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: nier-search-suggester
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: reindex
+          image: ghcr.io/sphiria/yuisis:v1.1.36-hardened-malloc
+          imagePullPolicy: Always
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          workingDir: /var/www/html
+          command:
+            - sh
+            - -ec
+            - |
+              # The search backend belongs to a separate Argo CD application.
+              attempt=0
+              until curl -fsS --max-time 5 "http://$ES_HOST:9200/" |
+                  php84 -r '
+                      $v = json_decode(stream_get_contents(STDIN), true)["version"] ?? [];
+                      $ready = ($v["distribution"] ?? "") === "opensearch"
+                          && str_starts_with($v["number"] ?? "", "3.");
+                      exit($ready ? 0 : 1);
+                  '
+              do
+                  attempt=$((attempt + 1))
+                  if [ "$attempt" -ge 120 ]; then
+                      echo "Timed out waiting for OpenSearch 3.x" >&2
+                      exit 1
+                  fi
+                  sleep 5
+              done
+
+              maintenance() {
+                  script=$1
+                  shift
+                  php84 -d memory_limit=1G "extensions/CirrusSearch/maintenance/$script" "$@"
+              }
+
+              if [ -n "$REPLAY_FROM" ]; then
+                  maintenance ForceSearchIndex.php --deletes --from "$REPLAY_FROM"
+                  maintenance ForceSearchIndex.php --from "$REPLAY_FROM"
+              else
+                  maintenance UpdateSearchIndexConfig.php
+                  maintenance ForceSearchIndex.php --skipLinks --indexOnSkip
+                  maintenance ForceSearchIndex.php --skipParse
+                  maintenance UpdateSuggesterIndex.php
+              fi
+          resources:
+            requests:
+              memory: 512Mi
+              cpu: 100m
+            limits:
+              memory: 1536Mi
+              cpu: 1000m
+          env:
+            - name: EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: email
+            - name: EMAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: email_password
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: db_name
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: db_host
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: db_username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: db_password
+            - name: DB_CARGO_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: db_cargo_name
+            - name: MW_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: mw_secret_key
+            - name: REDIS_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: redis_host
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: valkey-secrets
+                  key: mediawiki_password
+            - name: ES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: es_host
+            - name: DISCORD_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: discord_webhook
+            - name: CLOUDFLARE_ZONE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: cloudflare_zone_id
+            - name: CLOUDFLARE_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: cloudflare_api_token
+            - name: TURNSTILE_SITE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: turnstile_site_key
+            - name: TURNSTILE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: turnstile_secret_key
+            - name: MW_JWT_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: jwt-private.pem
+            - name: MW_JWT_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nier-secrets
+                  key: jwt-public.pem
+            - name: REPLAY_FROM
+              value: ""
+          volumeMounts:
+            - name: nier-config-volume
+              mountPath: /var/www/html/LocalSettings.php
+              subPath: LocalSettings.php
+      volumes:
+        - name: nier-config-volume
+          configMap:
+            name: nier-config

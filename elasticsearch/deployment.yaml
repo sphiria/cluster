@@ -1,3 +1,4 @@
+# Retain the unmounted 7.10.2 data for rollback. Argo CD prunes removed claims.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -24,47 +25,92 @@ spec:
       port: 9200
       targetPort: 9200
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opensearch-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opensearch
+spec:
+  podSelector:
+    matchLabels:
+      app: elasticsearch
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [nier, nier-jobrunner, nier-search-suggester]
+      ports:
+        - protocol: TCP
+          port: 9200
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: elasticsearch
-  labels:
-    app: elasticsearch
 spec:
+  replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: elasticsearch
-  replicas: 1
   template:
     metadata:
       labels:
         app: elasticsearch
     spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
-        fsGroup: 1000
-        runAsUser: 1000
         runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
       containers:
-        - name: elasticsearch
-          image: docker.elastic.co/elasticsearch/elasticsearch-oss:7.10.2-amd64
+        - name: opensearch
+          image: opensearchproject/opensearch:3.10.1
           env:
             - name: discovery.type
               value: single-node
-            - name: ES_JAVA_OPTS
+            - name: DISABLE_INSTALL_DEMO_CONFIG
+              value: "true"
+            - name: DISABLE_SECURITY_PLUGIN
+              value: "true"
+            - name: OPENSEARCH_JAVA_OPTS
               value: "-Xms2g -Xmx2g"
             - name: indices.memory.index_buffer_size
               value: "512mb"
-          volumeMounts:
-            - name: elasticsearch-pv
-              mountPath: /usr/share/elasticsearch/data
+          ports:
+            - name: http
+              containerPort: 9200
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health?wait_for_status=yellow&timeout=2s
+              port: http
+            timeoutSeconds: 4
+            periodSeconds: 10
           resources:
             limits:
-              memory: "4Gi"
-              cpu: "2000m"
+              memory: 4Gi
+              cpu: "2"
             requests:
-              memory: "2.5Gi"
-              cpu: "100m"
+              memory: 2560Mi
+              cpu: 100m
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/opensearch/data
       volumes:
-        - name: elasticsearch-pv
+        - name: data
           persistentVolumeClaim:
-            claimName: elasticsearch-pv-claim
+            claimName: opensearch-data
