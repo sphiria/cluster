@@ -370,6 +370,7 @@ data:
         $wgAWSBucketTopSubdirectory = "/relink";
         $wgFileBackends['s3']['endpoint'] = 'https://16754c1a958bd7ee8342063a2d33ff41.r2.cloudflarestorage.com';
         $wgAWSBucketDomain = "cdn.gbf.wiki";
+        $wgMultiPurgeAllowedHosts = [ $wgAWSBucketDomain ];
         $wgFileBackends['s3']['use_path_style_endpoint'] = true;
     }
 
@@ -453,7 +454,7 @@ data:
         $wgMultiPurgeEnabledServices = array('Cloudflare');
         $wgMultiPurgeServiceOrder = array('Cloudflare');
         $wgMultiPurgeCloudFlareZoneId = getenv('CLOUDFLARE_ZONE_ID');
-        $wgMultiPurgeCloudflareApiToken = getenv('CLOUDFLARE_API_TOKEN');
+        $wgMultiPurgeCloudFlareApiToken = getenv('CLOUDFLARE_API_TOKEN');
     }
 
     # Disambiguator
