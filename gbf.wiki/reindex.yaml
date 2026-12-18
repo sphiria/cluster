@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: nier-opensearch-reindex
+  name: nier-opensearch-reindex-2
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 spec:
@@ -53,24 +53,50 @@ spec:
               maintenance() {
                   script=$1
                   shift
-                  php84 -d memory_limit=1G "extensions/CirrusSearch/maintenance/$script" "$@"
+                  php84 "extensions/CirrusSearch/maintenance/$script" --memory-limit=2G "$@"
+              }
+
+              # Each process exits after a bounded range, releasing parser state.
+              index_ranges() {
+                  first=$1
+                  shift
+                  while [ "$first" -le "$max_id" ]; do
+                      last=$((first + 1999))
+                      if [ "$last" -gt "$max_id" ]; then last=$max_id; fi
+                      echo "Indexing $* page IDs $first-$last of $max_id"
+                      maintenance ForceSearchIndex.php --fromId "$first" --toId "$last" "$@"
+                      first=$((last + 1))
+                  done
               }
 
               if [ -n "$REPLAY_FROM" ]; then
                   maintenance ForceSearchIndex.php --deletes --from "$REPLAY_FROM"
                   maintenance ForceSearchIndex.php --from "$REPLAY_FROM"
               else
-                  maintenance UpdateSearchIndexConfig.php
-                  maintenance ForceSearchIndex.php --skipLinks --indexOnSkip
-                  maintenance ForceSearchIndex.php --skipParse
+                  # A resume requires the existing indexes; don't create empty ones.
+                  if [ "$RESUME_ID" -eq 1 ]; then
+                      maintenance UpdateSearchIndexConfig.php
+                  fi
+                  # CirrusSearch prints a single range ending at MAX(page_id).
+                  plan=$(maintenance ForceSearchIndex.php --buildChunks 1total)
+                  max_id=${plan##* --toId }
+                  case "$max_id" in
+                      ''|*[!0-9]*) echo "Cannot determine final page ID" >&2; exit 1 ;;
+                  esac
+                  if [ "$RESUME_ID" -gt "$max_id" ]; then
+                      echo "Resume ID exceeds final page ID $max_id" >&2
+                      exit 1
+                  fi
+                  index_ranges "$RESUME_ID" --skipLinks --indexOnSkip --batch-size 5
+                  index_ranges 1 --skipParse --batch-size 25
                   maintenance UpdateSuggesterIndex.php
               fi
           resources:
             requests:
-              memory: 512Mi
+              memory: 2Gi
               cpu: 100m
             limits:
-              memory: 1536Mi
+              memory: 3Gi
               cpu: 1000m
           env:
             - name: EMAIL
@@ -163,6 +189,9 @@ spec:
                 secretKeyRef:
                   name: nier-secrets
                   key: jwt-public.pem
+            # First pass reported page ID 29108 before OOM. Overlap the last batches.
+            - name: RESUME_ID
+              value: "29000"
             - name: REPLAY_FROM
               value: ""
           volumeMounts:
