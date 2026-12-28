@@ -31,7 +31,7 @@ spec:
     spec:
       containers:
       - name: gbf-wiki-discord-bot
-        image: ghcr.io/sphiria/gbf-wiki-image-uploader-discord-bot:sha-173f43b
+        image: ghcr.io/sphiria/gbf-wiki-image-uploader-discord-bot:sha-7d0fa68
         imagePullPolicy: Always
         
         envFrom:
